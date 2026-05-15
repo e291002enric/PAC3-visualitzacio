@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8" />
+<title>El problema silenciós · Cancel·lacions hoteleres a Portugal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Manrope:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://unpkg.com/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+<style>
+  :root{
+    --c-bg: #f4f1ec;
+    --c-bg-alt: #ece7df;
+    --c-ink: #1a1614;
+    --c-ink-soft: #4a423d;
+    --c-muted: #8a807a;
+    --c-rule: #d6cec3;
+    --c-paper: #fbf8f3;
+    --city: #1B4965;
+    --resort: #E76F51;
+    --cancel: #E63946;
+    --kept: #2A9D8F;
+    --pale: #E9ECEF;
+    --gold: #c9a85c;
+    --serif: "DM Serif Display", "Times New Roman", serif;
+    --sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--c-bg);color:var(--c-ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;font-weight:400}
+  body{overflow-x:hidden}
+  ::selection{background:var(--cancel);color:#fff}
+
+  /* — Top progress rail — */
+  .rail{
+    position:fixed;top:0;left:0;right:0;height:3px;z-index:200;
+    background:rgba(0,0,0,0.05);
+  }
+  .rail__fill{height:100%;background:var(--cancel);width:0;transition:width .12s linear}
+  .topbar{
+    position:fixed;top:0;left:0;right:0;height:54px;z-index:150;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 32px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--c-muted);
+    background:var(--c-bg);
+    border-bottom:1px solid var(--c-rule);
+    pointer-events:none;
+  }
+  .topbar__brand{color:var(--c-ink);font-weight:700}
+  .topbar__brand span{color:var(--cancel)}
+
+  /* — Hero — */
+  .hero{
+    min-height:100vh;display:grid;grid-template-columns:1.1fr .9fr;gap:64px;
+    padding:120px 64px 80px;align-items:end;
+    border-bottom:1px solid var(--c-rule);
+    position:relative;overflow:hidden;
+  }
+  .hero__kicker{font-family:var(--mono);font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--cancel);margin-bottom:32px}
+  .hero__kicker::before{content:"";display:inline-block;width:32px;height:1px;background:var(--cancel);vertical-align:middle;margin-right:14px;transform:translateY(-2px)}
+  .hero h1{
+    font-family:var(--serif);font-weight:400;font-size:clamp(48px,7.2vw,108px);
+    line-height:1.12;letter-spacing:-0.02em;color:var(--c-ink);text-wrap:balance;
+  }
+  .hero h1 em{color:var(--cancel);font-style:italic}
+  .hero__lede{
+    font-size:18px;line-height:1.6;color:var(--c-ink-soft);max-width:46ch;
+    border-left:2px solid var(--cancel);padding-left:20px;margin-top:32px;
+  }
+  .hero__meta{
+    display:flex;gap:48px;margin-top:48px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--c-muted);
+  }
+  .hero__meta strong{color:var(--c-ink);display:block;font-family:var(--sans);font-size:14px;letter-spacing:0;text-transform:none;font-weight:600;margin-top:4px}
+
+  .hero__viz{position:relative;height:560px}
+  .hero__bigstat{
+    position:absolute;right:0;bottom:0;text-align:right;
+    font-family:var(--serif);font-size:clamp(180px,22vw,320px);line-height:0.82;color:var(--cancel);
+    letter-spacing:-0.04em;
+  }
+  .hero__bigstat sup{font-size:0.3em;vertical-align:top;margin-left:6px;font-family:var(--sans);font-weight:300}
+  .hero__statcap{
+    position:absolute;left:0;top:40px;max-width:300px;font-size:15px;line-height:1.55;color:var(--c-ink-soft);
+  }
+  .hero__statcap .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--c-muted);margin-bottom:8px;display:block}
+  .hero__scroll{
+    position:absolute;left:64px;bottom:32px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-muted);
+    display:flex;align-items:center;gap:14px;
+  }
+  .hero__scroll::after{content:"↓";font-family:var(--sans);font-size:18px;animation:bob 2.2s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+
+  /* — Scene scaffolding — */
+  .scene{
+    position:relative;display:grid;grid-template-columns:1fr 1.4fr;gap:0;
+    border-bottom:1px solid var(--c-rule);
+  }
+  .scene__text{
+    padding:120px 56px 120px 64px;
+    display:flex;flex-direction:column;justify-content:center;
+    border-right:1px solid var(--c-rule);
+    min-height:100vh;
+  }
+  .scene__viz{
+    position:sticky;top:0;height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    padding:60px;
+    background:var(--c-paper);
+  }
+  .scene--flip{grid-template-columns:1.4fr 1fr}
+  .scene--flip .scene__text{order:2;border-right:none;border-left:1px solid var(--c-rule)}
+  .scene--flip .scene__viz{order:1}
+
+  .scene__num{
+    font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--cancel);
+    margin-bottom:24px;display:flex;align-items:center;gap:14px;
+  }
+  .scene__num::after{content:"";flex:1;height:1px;background:var(--c-rule);max-width:60px}
+  .scene h2{
+    font-family:var(--serif);font-weight:400;font-size:clamp(40px,4.2vw,64px);
+    line-height:1.15;letter-spacing:-0.015em;margin-bottom:28px;text-wrap:balance;
+  }
+  .scene h2 em{font-style:italic;color:var(--cancel)}
+  .scene h2 .city{color:var(--city)}
+  .scene h2 .resort{color:var(--resort)}
+  .scene__body{font-size:17px;line-height:1.65;color:var(--c-ink-soft);max-width:46ch}
+  .scene__body p+p{margin-top:18px}
+  .scene__body strong{color:var(--c-ink);font-weight:700}
+  .scene__body .hl-cancel{background:linear-gradient(transparent 62%, rgba(230,57,70,.22) 62%);padding:0 2px}
+  .scene__body .hl-city{background:linear-gradient(transparent 62%, rgba(27,73,101,.18) 62%);padding:0 2px}
+  .scene__body .hl-resort{background:linear-gradient(transparent 62%, rgba(231,111,81,.22) 62%);padding:0 2px}
+
+  .scene__insight{
+    margin-top:36px;padding:20px 22px;background:var(--c-bg-alt);border-left:3px solid var(--c-ink);
+    font-family:var(--mono);font-size:12px;line-height:1.6;letter-spacing:0.02em;color:var(--c-ink);
+    text-transform:uppercase;letter-spacing:.08em;
+  }
+  .scene__insight b{color:var(--cancel)}
+
+  .scene__controls{margin-top:32px;display:flex;flex-wrap:wrap;gap:8px;}
+  .pill{
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    padding:8px 14px;border:1px solid var(--c-rule);background:transparent;color:var(--c-ink-soft);
+    cursor:pointer;border-radius:999px;transition:all .15s ease;
+  }
+  .pill:hover{border-color:var(--c-ink);color:var(--c-ink)}
+  .pill.is-active{background:var(--c-ink);color:var(--c-paper);border-color:var(--c-ink)}
+  .pill.is-active.is-city{background:var(--city);border-color:var(--city)}
+  .pill.is-active.is-resort{background:var(--resort);border-color:var(--resort)}
+
+  /* — Viz container — */
+  .viz{position:relative;width:100%;height:100%;max-width:880px;max-height:740px;display:flex;flex-direction:column}
+  .viz__head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;gap:24px;flex-wrap:wrap}
+  .viz__title{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-muted)}
+  .viz__title b{color:var(--c-ink)}
+  .viz__legend{display:flex;gap:18px;align-items:center;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink-soft)}
+  .viz__legend .sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-2px}
+  .viz__body{flex:1;position:relative;min-height:0}
+  .viz__body svg{width:100%;height:100%;display:block;overflow:visible}
+  .axis text{font-family:var(--mono);font-size:10px;fill:var(--c-muted);letter-spacing:.04em}
+  .axis line, .axis path{stroke:var(--c-rule);shape-rendering:crispEdges}
+  .grid line{stroke:var(--c-rule);stroke-dasharray:2 3;opacity:.6}
+  .grid path{display:none}
+
+  .annot{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;fill:var(--c-muted)}
+  .annot--strong{fill:var(--c-ink);font-weight:700}
+  .annot--cancel{fill:var(--cancel);font-weight:700}
+
+  /* Tooltip */
+  .tt{
+    position:fixed;pointer-events:none;background:var(--c-ink);color:var(--c-paper);
+    padding:10px 12px;font-family:var(--mono);font-size:11px;line-height:1.5;letter-spacing:0.02em;
+    transform:translate(-50%,calc(-100% - 14px));opacity:0;transition:opacity .12s ease;
+    z-index:300;max-width:260px;
+  }
+  .tt b{display:block;font-family:var(--sans);font-size:13px;font-weight:700;letter-spacing:0;margin-bottom:4px;color:#fff}
+  .tt::after{
+    content:"";position:absolute;left:50%;bottom:-5px;width:8px;height:8px;background:var(--c-ink);
+    transform:translateX(-50%) rotate(45deg);
+  }
+
+  /* — Scene 3: big stat — */
+  .stat3{position:relative;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:60px}
+  .stat3__lbl{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--c-muted);margin-bottom:12px}
+  .stat3__big{font-family:var(--serif);font-size:clamp(220px,28vw,420px);line-height:0.82;color:var(--cancel);letter-spacing:-0.04em}
+  .stat3__big sup{font-size:0.28em;vertical-align:top;font-family:var(--sans);font-weight:300;color:var(--cancel);margin-left:4px}
+  .stat3__sub{font-family:var(--serif);font-size:28px;line-height:1.25;color:var(--c-ink);max-width:24ch;margin-top:20px;font-style:italic}
+  .stat3__bars{margin-top:48px;width:100%;max-width:520px;display:flex;flex-direction:column;gap:18px}
+  .stat3bar{display:grid;grid-template-columns:120px 1fr 80px;align-items:center;gap:18px}
+  .stat3bar__name{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--c-ink)}
+  .stat3bar__track{height:14px;background:var(--c-bg-alt);position:relative;border-radius:2px;overflow:hidden}
+  .stat3bar__fill{height:100%;width:0;transition:width 1.2s cubic-bezier(.2,.7,.2,1)}
+  .stat3bar__val{font-family:var(--mono);font-weight:700;font-size:14px;color:var(--c-ink);text-align:right}
+
+  /* — Scene 7: split — */
+  .split{display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%;gap:0;position:relative}
+  .split__col{padding:60px 48px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden}
+  .split__col--city{background:var(--city);color:#fff}
+  .split__col--resort{background:var(--resort);color:#fff}
+  .split__col__bg{
+    position:absolute;inset:0;font-family:var(--serif);font-size:46vw;line-height:0.8;opacity:.07;
+    white-space:nowrap;pointer-events:none;letter-spacing:-0.05em;
+  }
+  .split__col--city .split__col__bg{top:auto;bottom:-15vw;right:-5vw;color:#fff}
+  .split__col--resort .split__col__bg{top:-12vw;left:-5vw;color:#fff}
+  .split__lbl{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.75;margin-bottom:12px}
+  .split__name{font-family:var(--serif);font-size:54px;line-height:.95;margin-bottom:8px}
+  .split__loc{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.75;margin-bottom:36px}
+  .split__rows{display:flex;flex-direction:column;gap:18px;position:relative;z-index:2}
+  .split__row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;border-bottom:1px solid rgba(255,255,255,.25);padding-bottom:12px}
+  .split__row__k{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+  .split__row__v{font-family:var(--serif);font-size:28px;line-height:1}
+  .split__row__v sub{font-family:var(--mono);font-size:10px;letter-spacing:.1em;opacity:.7;margin-left:6px;font-weight:400}
+
+  /* Outro */
+  .outro{
+    padding:160px 64px 120px;border-bottom:1px solid var(--c-rule);background:var(--c-bg-alt);
+    display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:start;
+  }
+  .outro h2{font-family:var(--serif);font-size:clamp(56px,7vw,108px);line-height:1.12;letter-spacing:-0.02em;max-width:14ch;text-wrap:balance}
+  .outro h2 em{color:var(--cancel);font-style:italic}
+  .outro__copy{font-size:17px;line-height:1.65;color:var(--c-ink-soft);max-width:46ch}
+  .outro__copy p+p{margin-top:18px}
+  .outro__copy strong{color:var(--c-ink);font-weight:700}
+  .outro__takeaways{
+    grid-column:1/-1;margin-top:80px;display:grid;grid-template-columns:repeat(3,1fr);gap:40px;
+    padding-top:60px;border-top:1px solid var(--c-rule);
+  }
+  .take__num{font-family:var(--serif);font-size:72px;line-height:.9;color:var(--cancel);margin-bottom:12px}
+  .take__h{font-family:var(--serif);font-size:24px;line-height:1.2;margin-bottom:10px}
+  .take__b{font-size:15px;line-height:1.6;color:var(--c-ink-soft)}
+
+  footer{padding:48px 64px;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--c-ink-soft);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;border-top:1px solid var(--c-rule);background:var(--c-paper)}
+  footer .footer__author{font-size:13px;font-weight:700;color:var(--c-ink);letter-spacing:.06em}
+  footer .footer__details{color:var(--c-muted)}
+
+  /* — Map scene — */
+  .map-wrap{position:relative;width:100%;height:100%;display:flex;gap:24px}
+  .map-wrap__map{flex:1.2;position:relative;min-width:0}
+  .map-wrap__list{flex:0.9;display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:12px;min-width:240px;overflow:hidden}
+  .map-row{display:grid;grid-template-columns:40px 1fr 80px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--c-rule);cursor:pointer;transition:background .12s ease}
+  .map-row:hover{background:var(--c-bg-alt)}
+  .map-row.is-active{background:var(--c-ink);color:var(--c-paper)}
+  .map-row__rank{color:var(--c-muted);font-size:10px}
+  .map-row.is-active .map-row__rank{color:var(--pale)}
+  .map-row__name{letter-spacing:.06em;text-transform:uppercase}
+  .map-row__bar{position:relative;background:var(--c-bg-alt);height:6px;border-radius:2px;overflow:hidden}
+  .map-row__bar__fill{position:absolute;left:0;top:0;bottom:0;background:var(--city)}
+
+  /* responsive */
+  @media (max-width: 860px){
+    .hero{grid-template-columns:1fr;padding:100px 28px 60px;gap:40px}
+    .hero__viz{height:380px}
+    .scene{grid-template-columns:1fr}
+    .scene--flip .scene__text{order:1;border-left:none}
+    .scene--flip .scene__viz{order:2}
+    .scene__text{padding:80px 28px;border-right:none;border-bottom:1px solid var(--c-rule);min-height:auto}
+    .scene__viz{position:relative;height:78vh;padding:32px}
+    .outro{grid-template-columns:1fr;padding:80px 28px}
+    .outro__takeaways{grid-template-columns:1fr;gap:32px;margin-top:48px}
+    .split__col__bg{font-size:80vw}
+    footer{flex-direction:column;gap:10px;padding:32px 28px}
+    .topbar{padding:0 20px}
+  }
+</style>
+</head>
+<body>
+
+<div class="rail"><div class="rail__fill" id="railFill"></div></div>
+<div class="topbar">
+  <div class="topbar__brand">VISU <span>·</span> Hotel Cancellations</div>
+  <div>117 397 reserves · 2015 – 2017</div>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <div>
+    <div class="hero__kicker">Un reportatge de dades · Portugal · 2015–2017</div>
+    <h1>El problema <em>silenciós</em> del turisme hoteler portuguès.</h1>
+    <div class="hero__lede">
+      Gairebé <b>4 de cada 10 reserves</b> es cancel·len. I els portuguesos, paradoxalment, són els clients que més ho fan. Què hi ha darrere d'aquest fenomen?
+    </div>
+    <div class="hero__meta">
+      <div>Font<strong>Hotel Bookings · Antonio, Almeida & Nunes (2019)</strong></div>
+      <div>Mostra<strong>117 397 reserves · 2 hotels</strong></div>
+      <div>Període<strong>Juliol 2015 – Agost 2017</strong></div>
+    </div>
+  </div>
+  <div class="hero__viz">
+  </div>
+  <div class="hero__scroll">Scroll per llegir</div>
+</section>
+
+<!-- Scene 1 -->
+<section class="scene" id="s1">
+  <div class="scene__text">
+
+    <h2>El <span class="resort">boom</span> turístic de Portugal.</h2>
+    <div class="scene__body">
+      <p>Entre el juliol de 2015 i l'agost de 2017, dos hotels portuguesos reben més de <strong>119 mil reserves</strong>. Dos hotels, dues realitats: el <span class="hl-city"><b>City Hotel</b> de Lisboa</span>, urbà i tot l'any obert; el <span class="hl-resort"><b>Resort Hotel</b> de l'Algarve</span>, marcadament estacional.</p>
+      <p>Les barres compten <strong>cada reserva feta</strong>, no els turistes que finalment van dormir-hi. Aquesta diferència (entre el que es promet i el que es compleix) serà el fil que estirarem.</p>
+    </div>
+    <div class="scene__controls" data-target="s1">
+      <button class="pill is-active" data-filter="all">Tots dos hotels</button>
+      <button class="pill" data-filter="City Hotel">Només City</button>
+      <button class="pill" data-filter="Resort Hotel">Només Resort</button>
+    </div>
+    <div class="scene__insight">L'agost duplica el gener · El Resort multiplica per <b>3</b> les seves reserves a l'estiu</div>
+  </div>
+  <div class="scene__viz">
+    <div class="viz">
+      <div class="viz__head">
+        <div class="viz__title">Reserves mensuals · <b>per any d'arribada</b></div>
+        <div class="viz__legend">
+          <span><span class="sw" style="background:var(--city)"></span>City Hotel</span>
+          <span><span class="sw" style="background:var(--resort)"></span>Resort Hotel</span>
+        </div>
+      </div>
+      <div class="viz__body" id="viz1"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Scene 2 -->
+<section class="scene scene--flip" id="s2">
+  <div class="scene__viz">
+    <div class="viz">
+      <div class="viz__head">
+        <div class="viz__title">Volum de reserves · <b>top mercats emissors</b></div>
+        <div class="viz__legend">
+          <span><span class="sw" style="background:var(--city)"></span>City</span>
+          <span><span class="sw" style="background:var(--resort)"></span>Resort</span>
+        </div>
+      </div>
+      <div class="viz__body" id="viz2"></div>
+    </div>
+  </div>
+  <div class="scene__text">
+
+    <h2>D'on venen els turistes?</h2>
+    <div class="scene__body">
+      <p>Una sola nacionalitat domina el llistat: <strong>Portugal</strong>. Quatre de cada deu reserves les fan els propis portuguesos. <strong>Regne Unit</strong>, <strong>França</strong>, <strong>Espanya</strong> i <strong>Alemanya</strong> completen el podi.</p>
+      <p>Però la procedència no és neutra: els <span class="hl-resort">britànics i irlandesos</span> prefereixen platja; els <span class="hl-city">francesos i italians</span> escullen ciutat. Clica un país per veure'n el detall.</p>
+    </div>
+    <div class="scene__insight" id="s2insight">PRT · <b>47 025 reserves</b> · €95 ADR mitjà · 95 dies d'antelació</div>
+  </div>
+</section>
+
+<!-- Scene 3 -->
+<section class="scene" id="s3">
+  <div class="scene__text">
+
+    <h2>El <em>problema</em> de les cancel·lacions.</h2>
+    <div class="scene__body">
+      <p>Aquí es trenca la fotografia idíl·lica. <strong>El 37,5 %</strong> de totes les reserves no es materialitzen mai. Però el dolor no es reparteix igualment.</p>
+      <p>El <span class="hl-city"><b>City Hotel</b></span> arriba al <strong>41,7 %</strong> de cancel·lacions. El <span class="hl-resort"><b>Resort</b></span> aguanta millor amb un <strong>28,1 %</strong> (encara així, prou alt com per posar nerviós qualsevol gestor).</p>
+      <p>Una pregunta lògica: <em>qui</em> cancel·la més?</p>
+    </div>
+    <div class="scene__insight">Diferencial City vs Resort: <b>+13,6 punts</b> percentuals</div>
+  </div>
+  <div class="scene__viz">
+    <div class="stat3">
+      <div class="stat3__lbl">De cada 100 reserves a Portugal</div>
+      <div class="stat3__big"><span id="bignum">0</span><sup>%</sup></div>
+      <div class="stat3__sub">no acaben mai en una nit dormida.</div>
+      <div class="stat3__bars">
+        <div class="stat3bar">
+          <div class="stat3bar__name">City Hotel</div>
+          <div class="stat3bar__track"><div class="stat3bar__fill" style="background:#1B4965" data-pct="41.7"></div></div>
+          <div class="stat3bar__val">41,7 %</div>
+        </div>
+        <div class="stat3bar">
+          <div class="stat3bar__name">Resort Hotel</div>
+          <div class="stat3bar__track"><div class="stat3bar__fill" style="background:#E76F51" data-pct="28.1"></div></div>
+          <div class="stat3bar__val">28,1 %</div>
+        </div>
+        <div class="stat3bar">
+          <div class="stat3bar__name" style="color:#E63946">Global</div>
+          <div class="stat3bar__track"><div class="stat3bar__fill" style="background:#E63946" data-pct="37.5"></div></div>
+          <div class="stat3bar__val" style="color:#E63946">37,5 %</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Scene 4 -->
+<section class="scene scene--flip" id="s4">
+  <div class="scene__viz">
+    <div class="viz">
+      <div class="viz__head">
+        <div class="viz__title">Taxa de cancel·lació · <b>top 10 mercats (mín. 200 reserves)</b></div>
+        <div class="viz__legend">
+          <span><span class="sw" style="background:var(--cancel)"></span>Portugal</span>
+          <span><span class="sw" style="background:var(--c-muted)"></span>Resta</span>
+          <span><span class="sw" style="background:transparent;border:1px dashed var(--c-muted)"></span>Mitjana global</span>
+        </div>
+      </div>
+      <div class="viz__body" id="viz4"></div>
+    </div>
+  </div>
+  <div class="scene__text">
+
+    <h2>El cas <em>portuguès</em>.</h2>
+    <div class="scene__body">
+      <p>Els <strong>portuguesos cancel·len gairebé el doble</strong> que la mitjana global. Un 58 % de les seves reserves no es compleixen mai. I no estan sols: <strong>Angola</strong> (AGO), amb un 57,7 %, els segueix de prop, tot i que amb un volum molt menor (355 reserves).</p>
+      <p>Reserven amb <strong>menys antelació</strong>, paguen un <strong>ADR més baix</strong>, i clarament prefereixen el City Hotel (probablement viatges curts de feina a Lisboa). El context (sigui flexibilitat, hàbit o la facilitat de tornar-hi un altre dia) pesa.</p>
+      <p>Però la nacionalitat no ho explica tot. Què passa amb el <em>com</em> reserves?</p>
+    </div>
+    <div class="scene__insight">Mitjana global · <b>37,5%</b> · Portugal · <b>58,1%</b> · Diferencial · <b>+20,6 pp</b></div>
+  </div>
+</section>
+
+<!-- Scene 5 -->
+<section class="scene" id="s5">
+  <div class="scene__text">
+
+    <h2>Què <em>explica</em> les cancel·lacions?</h2>
+    <div class="scene__body">
+      <p>El factor més brutalment determinant no és la nacionalitat, ni l'hotel, ni el preu. És el <strong>tipus de dipòsit</strong>.</p>
+      <p>El 99,4 % de les reserves marcades com <span class="hl-cancel"><strong>"Non Refund"</strong></span> es cancel·len. Sembla contradictori: si perds els diners, per què cancel·lar? Precisament per això és revelador. Un percentatge tan alt indica que aquesta etiqueta no reflecteix clients normals que renuncien al dipòsit, sinó que probablement captura overbooking sistemàtic, reserves de bloqueig o pràctiques hoteleres internes que acaben registrades com a cancel·lació.</p>
+      <p>El canal també importa: <strong>Online TA</strong> (Booking, Expedia) cancel·la més que <strong>Direct</strong> o <strong>Corporate</strong>. El que es reserva amb un clic, es pot cancel·lar amb un altre.</p>
+    </div>
+    <div class="scene__insight">Non Refund cancel·lat: <b>99,4 %</b> · No Deposit cancel·lat: <b>28,7 %</b></div>
+  </div>
+  <div class="scene__viz">
+    <div class="viz">
+      <div class="viz__head">
+        <div class="viz__title">Flux de reserves · <b>hotel → dipòsit → resultat</b></div>
+        <div class="viz__legend">
+          <span><span class="sw" style="background:var(--cancel)"></span>Cancel·lat</span>
+          <span><span class="sw" style="background:var(--kept)"></span>Estada feta</span>
+        </div>
+      </div>
+      <div class="viz__body" id="viz5"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Scene 6 -->
+<section class="scene scene--flip" id="s6">
+  <div class="scene__viz">
+    <div class="viz">
+      <div class="viz__head">
+        <div class="viz__title">Calendari de reserves · <b>mes × any</b></div>
+        <div class="viz__legend">
+          <span id="s6legend"><span class="sw" style="background:var(--city)"></span>Reserves totals</span>
+        </div>
+      </div>
+      <div class="viz__body" id="viz6"></div>
+    </div>
+  </div>
+  <div class="scene__text">
+
+    <h2>El calendari de les <em>reserves</em>.</h2>
+    <div class="scene__body">
+      <p>El pic absolut és el maig de 2017, amb més de <strong>6 200 reserves</strong>. L'estiu concentra el volum més alt, però també el pic de cancel·lacions.</p>
+    </div>
+    <div class="scene__controls" data-target="s6">
+      <button class="pill is-active" data-filter="bookings">Reserves totals</button>
+      <button class="pill" data-filter="canceled">Només cancel·lades</button>
+      <button class="pill" data-filter="rate">Taxa de cancel·lació</button>
+    </div>
+    <div class="scene__insight" id="s6insight">Pic absolut · maig de 2017 · <b>6 243 reserves</b></div>
+  </div>
+</section>
+
+<!-- Scene 7 -->
+<section class="scene" id="s7">
+  <div class="scene__text">
+
+    <h2>Dues <span class="city">realitats</span>, un sol <span class="resort">país</span>.</h2>
+    <div class="scene__body">
+      <p>Hem viatjat per mesos, països, dipòsits i canals. Al final, el contrast més senzill és també el més revelador.</p>
+      <p>El <span class="hl-city"><b>City Hotel</b></span> és més car, més cancel·lat, té estades curtes i clients més transients. El <span class="hl-resort"><b>Resort</b></span> és estacional, familiar, més fidel.</p>
+      <p>Dues estratègies hoteleres completament diferents, sota una mateixa bandera.</p>
+    </div>
+  </div>
+  <div class="scene__viz" style="padding:0">
+    <div class="split">
+      <div class="split__col split__col--city">
+        <div class="split__col__bg">City</div>
+        <div class="split__lbl">Hotel 01</div>
+        <div class="split__name">City Hotel</div>
+        <div class="split__loc">Lisboa · urbà</div>
+        <div class="split__rows">
+          <div class="split__row"><div class="split__row__k">Cancel·lació</div><div class="split__row__v">41,7<sub>%</sub></div></div>
+          <div class="split__row"><div class="split__row__k">ADR mitjà</div><div class="split__row__v">€105<sub>/nit</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Antelació mitjana</div><div class="split__row__v">110<sub>dies</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Estada mitjana</div><div class="split__row__v">2,9<sub>nits</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Reserves totals</div><div class="split__row__v">79K</div></div>
+          <div class="split__row" style="border:0"><div class="split__row__k">Caràcter</div><div class="split__row__v" style="font-size:18px;font-style:italic">Feina · curt · transient</div></div>
+        </div>
+      </div>
+      <div class="split__col split__col--resort">
+        <div class="split__col__bg">Resort</div>
+        <div class="split__lbl">Hotel 02</div>
+        <div class="split__name">Resort Hotel</div>
+        <div class="split__loc">Algarve · platja</div>
+        <div class="split__rows">
+          <div class="split__row"><div class="split__row__k">Cancel·lació</div><div class="split__row__v">28,1<sub>%</sub></div></div>
+          <div class="split__row"><div class="split__row__k">ADR mitjà</div><div class="split__row__v">€95<sub>/nit</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Antelació mitjana</div><div class="split__row__v">93<sub>dies</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Estada mitjana</div><div class="split__row__v">4,3<sub>nits</sub></div></div>
+          <div class="split__row"><div class="split__row__k">Reserves totals</div><div class="split__row__v">40K</div></div>
+          <div class="split__row" style="border:0"><div class="split__row__k">Caràcter</div><div class="split__row__v" style="font-size:18px;font-style:italic">Família · llarg · fidel</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- OUTRO -->
+<section class="outro">
+  <h2>No tots els turistes són <em>iguals</em>.</h2>
+  <div class="outro__copy">
+    <p>El que mostren les dades és clar: <strong>cada hotel necessita la seva pròpia estratègia</strong>. Un 37 % de cancel·lacions pot significar coses molt diferents segons el tipus de client, el canal o el dipòsit.</p>
+    <p>Saber qui cancel·la, quan i per què (nacionalitat, canal, dipòsit) és el primer pas per reduir l'impacte. La pregunta de fons queda oberta: <strong>com convertim una reserva en una nit dormida de veritat?</strong></p>
+  </div>
+  <div class="outro__takeaways">
+    <div><div class="take__num">01</div><div class="take__h">El dipòsit ho és tot</div><div class="take__b">"Non Refund" prediu cancel·lació amb una precisió quasi total. Cal investigar si captura frau o overbooking sistemàtic.</div></div>
+    <div><div class="take__num">02</div><div class="take__h">El client local és el més volàtil</div><div class="take__b">Els portuguesos cancel·len al doble del ritme global. Polítiques específiques de retenció podrien ajudar.</div></div>
+    <div><div class="take__num">03</div><div class="take__h">Dos hotels, dos manuals</div><div class="take__b">El que funciona a un resort estacional no s'aplica a un city urbà. La gestió de cancel·lacions ha de ser segmentada.</div></div>
+  </div>
+</section>
+
+<footer>
+  <div class="footer__author">Enric Fernández Salgado</div>
+  <div class="footer__details">Font: Hotel Bookings Dataset · Antonio, Almeida & Nunes (2019) · 117 397 reserves · 2 hotels · Portugal</div>
+</footer>
+
+<div class="tt" id="tt"></div>
+
+<script>
+window.__DATA = {"total":117397,"totalCancel":44009,"cancelRate":0.374873293184664,"hotelStats":{"Resort Hotel":{"total":39306,"cancel":11037,"adrSum":3803659.580000025,"leadSum":3672459,"nights":171743,"guests":78848,"specialSum":24450,"repeated":1640,"monthly":[2130,3046,3272,3547,3490,3003,4511,4849,3069,3462,2375,2552],"cancelRate":0.2807968249122271,"adrAvg":96.77045692769616,"leadAvg":93.43252938482675,"nightsAvg":4.369383809087671,"guestsAvg":2.0060041723909836,"specialAvg":0.6220424362692719,"repeatedRate":0.0417239098356485},"City Hotel":{"total":78091,"cancel":32972,"adrSum":8346549.069999726,"leadSum":8665425,"nights":234029,"guests":152828,"specialSum":42583,"repeated":1631,"monthly":[3670,4873,6364,7405,8118,7814,7976,8858,7280,7467,4260,4006],"cancelRate":0.42222535247339643,"adrAvg":106.88234329179707,"leadAvg":110.96573228669116,"nightsAvg":2.9968754401915714,"guestsAvg":1.9570501082070917,"specialAvg":0.5452997144357224,"repeatedRate":0.020885889539127428}},"monthYear":{"Resort Hotel":{"2015-6":{"bookings":1357,"canceled":318},"2015-7":{"bookings":1389,"canceled":366},"2015-8":{"bookings":1558,"canceled":539},"2015-9":{"bookings":1519,"canceled":400},"2015-10":{"bookings":1073,"canceled":184},"2015-11":{"bookings":1222,"canceled":301},"2016-0":{"bookings":855,"canceled":117},"2016-1":{"bookings":1491,"canceled":405},"2016-2":{"bookings":1735,"canceled":364},"2016-3":{"bookings":1827,"canceled":520},"2016-4":{"bookings":1758,"canceled":473},"2016-5":{"bookings":1341,"canceled":375},"2016-6":{"bookings":1421,"canceled":454},"2016-7":{"bookings":1670,"canceled":577},"2016-8":{"bookings":1511,"canceled":453},"2016-9":{"bookings":1943,"canceled":560},"2016-10":{"bookings":1302,"canceled":273},"2016-11":{"bookings":1330,"canceled":324},"2017-0":{"bookings":1275,"canceled":202},"2017-1":{"bookings":1555,"canceled":385},"2017-2":{"bookings":1537,"canceled":393},"2017-3":{"bookings":1720,"canceled":534},"2017-4":{"bookings":1732,"canceled":543},"2017-5":{"bookings":1662,"canceled":627},"2017-6":{"bookings":1733,"canceled":657},"2017-7":{"bookings":1790,"canceled":693}},"City Hotel":{"2015-6":{"bookings":1356,"canceled":935},"2015-7":{"bookings":2405,"canceled":1228},"2015-8":{"bookings":3451,"canceled":1535},"2015-9":{"bookings":3305,"canceled":1305},"2015-10":{"bookings":1200,"canceled":297},"2015-11":{"bookings":1573,"canceled":664},"2016-0":{"bookings":1328,"canceled":433},"2016-1":{"bookings":2328,"canceled":921},"2016-2":{"bookings":3002,"canceled":1102},"2016-3":{"bookings":3518,"canceled":1532},"2016-4":{"bookings":3607,"canceled":1434},"2016-5":{"bookings":3886,"canceled":1717},"2016-6":{"bookings":3085,"canceled":1035},"2016-7":{"bookings":3346,"canceled":1244},"2016-8":{"bookings":3829,"canceled":1565},"2016-9":{"bookings":4162,"canceled":1944},"2016-10":{"bookings":3060,"canceled":1356},"2016-11":{"bookings":2433,"canceled":1066},"2017-0":{"bookings":2342,"canceled":1043},"2017-1":{"bookings":2545,"canceled":965},"2017-2":{"bookings":3362,"canceled":1277},"2017-3":{"bookings":3887,"canceled":1918},"2017-4":{"bookings":4511,"canceled":2209},"2017-5":{"bookings":3928,"canceled":1804},"2017-6":{"bookings":3535,"canceled":1323},"2017-7":{"bookings":3107,"canceled":1120}}},"topCountries":[{"country":"PRT","bookings":47025,"canceled":27330,"cancelRate":0.5811802232854865,"adrAvg":94.97574013822172,"leadAvg":118.22124401913875,"resort":17073,"city":29952,"monthCount":[2556,3555,3602,3938,4174,4278,4765,5023,4657,4714,2882,2881]},{"country":"GBR","bookings":12052,"canceled":2451,"cancelRate":0.20336873547958845,"adrAvg":96.62493942914058,"leadAvg":127.6885164288085,"resort":6758,"city":5294,"monthCount":[358,786,982,1140,1546,1374,1329,1198,1130,1311,517,381]},{"country":"FRA","bookings":10359,"canceled":1932,"cancelRate":0.18650448885027512,"adrAvg":110.20091321556183,"leadAvg":82.3208803938604,"resort":1597,"city":8762,"monthCount":[418,810,968,1068,1144,810,779,1305,777,942,709,629]},{"country":"ESP","bookings":8488,"canceled":2176,"cancelRate":0.2563619227144204,"adrAvg":118.08764491046193,"leadAvg":54.98692271442036,"resort":3908,"city":4580,"monthCount":[465,683,755,662,386,416,915,1691,566,584,437,928]},{"country":"DEU","bookings":7246,"canceled":1218,"cancelRate":0.16809274082252276,"adrAvg":104.98746342809835,"leadAvg":137.8806237924372,"resort":1192,"city":6054,"monthCount":[216,286,681,888,872,800,831,858,579,739,292,204]},{"country":"ITA","bookings":3749,"canceled":1332,"cancelRate":0.3552947452654041,"adrAvg":114.46491064283762,"leadAvg":90.73486263003467,"resort":456,"city":3293,"monthCount":[302,202,307,398,294,204,340,660,343,225,196,278]},{"country":"IRL","bookings":3369,"canceled":832,"cancelRate":0.24695755417037696,"adrAvg":98.36704660136502,"leadAvg":120.5615909765509,"resort":2161,"city":1208,"monthCount":[99,120,238,336,494,435,369,319,371,357,121,110]},{"country":"BEL","bookings":2334,"canceled":472,"cancelRate":0.20222793487574978,"adrAvg":114.23800771208239,"leadAvg":99.72707797772065,"resort":441,"city":1893,"monthCount":[87,115,191,249,261,188,373,273,201,198,121,77]},{"country":"BRA","bookings":2210,"canceled":829,"cancelRate":0.3751131221719457,"adrAvg":111.6644660633485,"leadAvg":83.5841628959276,"resort":426,"city":1784,"monthCount":[229,161,184,215,251,169,236,141,142,142,114,226]},{"country":"NLD","bookings":2099,"canceled":387,"cancelRate":0.18437351119580753,"adrAvg":108.34133873272997,"leadAvg":80.69985707479752,"resort":512,"city":1587,"monthCount":[104,156,200,238,203,202,216,236,148,166,150,80]},{"country":"USA","bookings":2085,"canceled":500,"cancelRate":0.23980815347721823,"adrAvg":123.69705035971228,"leadAvg":77.4220623501199,"resort":477,"city":1608,"monthCount":[88,72,149,181,257,268,291,289,184,157,67,82]},{"country":"CHE","bookings":1721,"canceled":428,"cancelRate":0.24869262056943636,"adrAvg":122.34642068564793,"leadAvg":91.35502614758862,"resort":430,"city":1291,"monthCount":[37,113,117,188,229,170,261,175,117,154,85,75]},{"country":"CN","bookings":1275,"canceled":254,"cancelRate":0.1992156862745098,"adrAvg":109.02942745098068,"leadAvg":118.66117647058823,"resort":706,"city":569,"monthCount":[20,31,102,56,181,148,262,157,178,100,24,16]},{"country":"AUT","bookings":1256,"canceled":229,"cancelRate":0.1823248407643312,"adrAvg":106.83167993630589,"leadAvg":117.94187898089172,"resort":207,"city":1049,"monthCount":[27,63,124,166,255,112,123,108,61,102,57,58]},{"country":"SWE","bookings":1016,"canceled":227,"cancelRate":0.2234251968503937,"adrAvg":113.5790059055118,"leadAvg":106.61417322834646,"resort":304,"city":712,"monthCount":[23,22,68,122,76,123,143,76,103,173,49,38]},{"country":"CHN","bookings":997,"canceled":462,"cancelRate":0.4633901705115346,"adrAvg":110.7606820461383,"leadAvg":42.82948846539619,"resort":133,"city":864,"monthCount":[99,142,92,84,85,77,83,80,83,67,56,49]},{"country":"POL","bookings":909,"canceled":213,"cancelRate":0.23432343234323433,"adrAvg":108.27734873487358,"leadAvg":91.21672167216721,"resort":325,"city":584,"monthCount":[59,43,85,134,61,116,76,88,67,62,91,27]},{"country":"ISR","bookings":666,"canceled":169,"cancelRate":0.25375375375375375,"adrAvg":111.19444444444444,"leadAvg":89.04204204204204,"resort":28,"city":638,"monthCount":[6,7,104,97,55,80,46,90,29,125,22,5]},{"country":"RUS","bookings":623,"canceled":239,"cancelRate":0.38362760834670945,"adrAvg":120.26699839486365,"leadAvg":81.29695024077047,"resort":187,"city":436,"monthCount":[57,22,42,70,46,54,72,119,49,46,27,19]},{"country":"NOR","bookings":606,"canceled":181,"cancelRate":0.2986798679867987,"adrAvg":121.83372937293743,"leadAvg":122.9075907590759,"resort":123,"city":483,"monthCount":[15,12,21,60,75,79,154,62,39,46,42,1]},{"country":"ROU","bookings":500,"canceled":134,"cancelRate":0.268,"adrAvg":115.03272000000007,"leadAvg":108.154,"resort":177,"city":323,"monthCount":[22,28,27,32,47,39,88,95,26,36,36,24]},{"country":"UNK","bookings":467,"canceled":57,"cancelRate":0.12205567451820129,"adrAvg":63.20678800856532,"leadAvg":32.84368308351178,"resort":451,"city":16,"monthCount":[54,53,52,39,12,12,32,21,41,65,39,47]},{"country":"FIN","bookings":444,"canceled":68,"cancelRate":0.15315315315315314,"adrAvg":104.73556306306304,"leadAvg":67.22747747747748,"resort":149,"city":295,"monthCount":[21,37,55,68,32,45,54,19,17,37,37,22]},{"country":"DNK","bookings":434,"canceled":109,"cancelRate":0.2511520737327189,"adrAvg":117.85373271889402,"leadAvg":113.28801843317973,"resort":65,"city":369,"monthCount":[9,28,43,31,38,43,106,42,35,30,18,11]},{"country":"AUS","bookings":426,"canceled":107,"cancelRate":0.2511737089201878,"adrAvg":116.7752582159623,"leadAvg":125.36854460093896,"resort":87,"city":339,"monthCount":[36,20,15,29,60,64,67,58,35,20,14,8]},{"country":"AGO","bookings":355,"canceled":205,"cancelRate":0.5774647887323944,"adrAvg":119.43239436619714,"leadAvg":23.52112676056338,"resort":22,"city":333,"monthCount":[74,52,27,20,22,22,12,31,35,12,28,20]},{"country":"LUX","bookings":285,"canceled":109,"cancelRate":0.3824561403508772,"adrAvg":132.73192982456146,"leadAvg":98.13333333333334,"resort":80,"city":205,"monthCount":[4,12,29,25,24,29,42,48,17,25,16,14]},{"country":"MAR","bookings":256,"canceled":109,"cancelRate":0.42578125,"adrAvg":135.97046874999995,"leadAvg":52.09765625,"resort":75,"city":181,"monthCount":[21,38,11,17,8,4,31,80,15,4,15,12]},{"country":"TUR","bookings":248,"canceled":102,"cancelRate":0.4112903225806452,"adrAvg":112.11995967741939,"leadAvg":50.729838709677416,"resort":23,"city":225,"monthCount":[30,10,33,17,28,26,10,23,19,22,17,13]},{"country":"HUN","bookings":228,"canceled":77,"cancelRate":0.33771929824561403,"adrAvg":114.17144736842104,"leadAvg":98.97368421052632,"resort":46,"city":182,"monthCount":[4,14,38,18,13,24,30,18,13,23,25,8]}],"topCancelRate":[{"country":"PRT","bookings":47025,"cancelRate":0.5811802232854865,"adrAvg":94.97574013822172,"leadAvg":118.22124401913875},{"country":"AGO","bookings":355,"cancelRate":0.5774647887323944,"adrAvg":119.43239436619714,"leadAvg":23.52112676056338},{"country":"CHN","bookings":997,"cancelRate":0.4633901705115346,"adrAvg":110.7606820461383,"leadAvg":42.82948846539619},{"country":"MAR","bookings":256,"cancelRate":0.42578125,"adrAvg":135.97046874999995,"leadAvg":52.09765625},{"country":"TUR","bookings":248,"cancelRate":0.4112903225806452,"adrAvg":112.11995967741939,"leadAvg":50.729838709677416},{"country":"RUS","bookings":623,"cancelRate":0.38362760834670945,"adrAvg":120.26699839486365,"leadAvg":81.29695024077047},{"country":"LUX","bookings":285,"cancelRate":0.3824561403508772,"adrAvg":132.73192982456146,"leadAvg":98.13333333333334},{"country":"BRA","bookings":2210,"cancelRate":0.3751131221719457,"adrAvg":111.6644660633485,"leadAvg":83.5841628959276},{"country":"ITA","bookings":3749,"cancelRate":0.3552947452654041,"adrAvg":114.46491064283762,"leadAvg":90.73486263003467},{"country":"HUN","bookings":228,"cancelRate":0.33771929824561403,"adrAvg":114.17144736842104,"leadAvg":98.97368421052632}],"depositVsCancel":{"No Deposit":{"total":102649,"canceled":29480},"Refundable":{"total":162,"canceled":36},"Non Refund":{"total":14586,"canceled":14493}},"channelVsCancel":{"Direct":{"total":13833,"canceled":2457},"Corporate":{"total":6483,"canceled":1448},"TA/TO":{"total":96887,"canceled":40063},"Undefined":{"total":5,"canceled":4},"GDS":{"total":189,"canceled":37}},"segmentVsCancel":{"Direct":{"total":12361,"canceled":1903},"Corporate":{"total":5211,"canceled":987},"Online TA":{"total":56089,"canceled":20719},"Offline TA/TO":{"total":23883,"canceled":8269},"Groups":{"total":19557,"canceled":12073},"Complementary":{"total":63,"canceled":5},"Undefined":{"total":2,"canceled":2},"Aviation":{"total":231,"canceled":51}},"heatmap":{"2015-6":{"bookings":2713,"canceled":1253},"2015-7":{"bookings":3794,"canceled":1594},"2015-8":{"bookings":5009,"canceled":2074},"2015-9":{"bookings":4824,"canceled":1705},"2015-10":{"bookings":2273,"canceled":481},"2015-11":{"bookings":2795,"canceled":965},"2016-0":{"bookings":2183,"canceled":550},"2016-1":{"bookings":3819,"canceled":1326},"2016-2":{"bookings":4737,"canceled":1466},"2016-3":{"bookings":5345,"canceled":2052},"2016-4":{"bookings":5365,"canceled":1907},"2016-5":{"bookings":5227,"canceled":2092},"2016-6":{"bookings":4506,"canceled":1489},"2016-7":{"bookings":5016,"canceled":1821},"2016-8":{"bookings":5340,"canceled":2018},"2016-9":{"bookings":6105,"canceled":2504},"2016-10":{"bookings":4362,"canceled":1629},"2016-11":{"bookings":3763,"canceled":1390},"2017-0":{"bookings":3617,"canceled":1245},"2017-1":{"bookings":4100,"canceled":1350},"2017-2":{"bookings":4899,"canceled":1670},"2017-3":{"bookings":5607,"canceled":2452},"2017-4":{"bookings":6243,"canceled":2752},"2017-5":{"bookings":5590,"canceled":2431},"2017-6":{"bookings":5268,"canceled":1980},"2017-7":{"bookings":4897,"canceled":1813}},"PRT":{"total":47025,"cancel":27330,"adrSum":4466234.179999877,"leadSum":5559354,"city":29952,"resort":17073,"depositCounts":{"No Deposit":32802,"Non Refund":14175,"Refundable":48},"cancelRate":0.5811802232854865,"adrAvg":94.97574013822172,"leadAvg":118.22124401913875},"sankeyLinks":[{"source":"hotel:Resort Hotel","target":"deposit:No Deposit","value":37445},{"source":"deposit:No Deposit","target":"status:Stayed","value":73169},{"source":"channel:Direct","target":"hotel:Resort Hotel","value":7588},{"source":"channel:Corporate","target":"hotel:Resort Hotel","value":3184},{"source":"channel:TA/TO","target":"hotel:Resort Hotel","value":28533},{"source":"deposit:No Deposit","target":"status:Canceled","value":29480},{"source":"hotel:Resort Hotel","target":"deposit:Refundable","value":142},{"source":"deposit:Refundable","target":"status:Stayed","value":126},{"source":"hotel:Resort Hotel","target":"deposit:Non Refund","value":1719},{"source":"deposit:Non Refund","target":"status:Canceled","value":14493},{"source":"deposit:Refundable","target":"status:Canceled","value":36},{"source":"deposit:Non Refund","target":"status:Stayed","value":93},{"source":"channel:Undefined","target":"hotel:Resort Hotel","value":1},{"source":"hotel:City Hotel","target":"deposit:No Deposit","value":65204},{"source":"channel:TA/TO","target":"hotel:City Hotel","value":68354},{"source":"channel:Direct","target":"hotel:City Hotel","value":6245},{"source":"hotel:City Hotel","target":"deposit:Non Refund","value":12867},{"source":"channel:Undefined","target":"hotel:City Hotel","value":4},{"source":"channel:Corporate","target":"hotel:City Hotel","value":3299},{"source":"channel:GDS","target":"hotel:City Hotel","value":189},{"source":"hotel:City Hotel","target":"deposit:Refundable","value":20}],"months":["January","February","March","April","May","June","July","August","September","October","November","December"],"topBookingDates":[{"date":"2015-12-05","bookings":439,"canceled":192},{"date":"2016-11-07","bookings":360,"canceled":235},{"date":"2015-10-16","bookings":351,"canceled":222},{"date":"2016-10-13","bookings":342,"canceled":200},{"date":"2015-09-18","bookings":338,"canceled":203}]};
+</script>
+<script src="storytelling.js"></script>
+</body>
+</html>
